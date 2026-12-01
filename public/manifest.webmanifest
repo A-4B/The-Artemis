@@ -1,0 +1,30 @@
+{
+  "name": "CycleSense",
+  "short_name": "CycleSense",
+  "description": "Gentle cycle tracking and a kind look at your daily diet. Not a medical device.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#faf8ff",
+  "theme_color": "#faf8ff",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["health", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

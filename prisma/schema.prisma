@@ -1,0 +1,291 @@
+// CycleSense data model
+// Provider: PostgreSQL (Supabase). See docs/ARCHITECTURE.md §4.
+//
+// Notes on sensitive data:
+//  - `DailyLog.notes` is stored as ciphertext (see src/lib/crypto.ts, "enc:v1:").
+//  - PINs and passwords are stored as one-way hashes only, never plaintext.
+//  - Session tokens are stored as SHA-256 hashes; the raw token lives only in the
+//    user's httpOnly cookie.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────────────────────────── enums
+
+enum FlowIntensity {
+  SPOTTING
+  LIGHT
+  MEDIUM
+  HEAVY
+}
+
+enum Mood {
+  LOW
+  FLAT
+  OKAY
+  GOOD
+  GREAT
+}
+
+enum Symptom {
+  CRAMPS
+  HEADACHE
+  BLOATING
+  ACNE
+  BACK_PAIN
+  TENDER_BREASTS
+  NAUSEA
+  FATIGUE
+  FOOD_CRAVINGS
+  INSOMNIA
+  ANXIETY
+  MOOD_SWINGS
+}
+
+enum FoodGroup {
+  CEREALS_MILLETS
+  PULSES_LEGUMES
+  VEGETABLES
+  LEAFY_GREENS
+  FRUITS
+  DAIRY_CURD
+  NUTS_SEEDS
+  EGGS_MEAT_FISH
+  FATS_OILS
+  SUGARY_PROCESSED
+  BEVERAGES
+  CONDIMENTS
+}
+
+enum MealType {
+  BREAKFAST
+  MORNING_SNACK
+  LUNCH
+  EVENING_SNACK
+  DINNER
+  OTHER
+}
+
+enum DietPreference {
+  VEGETARIAN
+  EGGETARIAN
+  NON_VEGETARIAN
+  VEGAN
+}
+
+enum Region {
+  NORTH
+  SOUTH
+  EAST
+  WEST
+  NORTHEAST
+  ALL
+}
+
+// ─────────────────────────────────────────────────────────────── models
+
+model User {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  nickname           String
+  age                Int // 13+ enforced at the API boundary (Zod)
+  passwordHash       String? // null for Google-only accounts
+  googleId           String?  @unique
+  onboardingComplete Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  settings   Settings?
+  cycles     CycleEntry[]
+  dailyLogs  DailyLog[]
+  meals      MealLog[]
+  dietScores DietScore[]
+  sessions   Session[]
+  consents   ConsentRecord[]
+  customFoods FoodItem[]     @relation("UserCustomFoods")
+
+  @@index([createdAt])
+}
+
+model Settings {
+  id        String @id @default(cuid())
+  userId    String @unique
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  dietPreference DietPreference @default(VEGETARIAN)
+  region         Region         @default(NORTH)
+  language       String         @default("en")
+
+  // Cycle defaults. When the user answers "I don't know", these are seeded with
+  // defaults and `usesEstimatedCycleLengths` stays true until 3 cycles are logged.
+  usesEstimatedCycleLengths Boolean @default(true)
+  usualCycleLength          Int     @default(28)
+  usualPeriodLength         Int     @default(5)
+
+  // Optional profile inputs used by the diet score and the BMI / diet plan.
+  weightKg          Float?
+  heightCm          Float?
+  waterTargetMl     Int     @default(2500)
+  proteinTargetGPerKg Float @default(0.8)
+  extraIronFocus    Boolean @default(false)
+
+  // Privacy / discretion.
+  discreetMode       Boolean @default(false)
+  appLockEnabled     Boolean @default(false)
+  appLockPinHash     String?
+  analyticsOptIn     Boolean @default(false)
+  notificationsEnabled Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
+}
+
+model CycleEntry {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  flow      FlowIntensity?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([userId, startDate])
+  @@index([userId, startDate])
+}
+
+model DailyLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+
+  mood      Mood?
+  energy    Int? // 1 (very low) .. 5 (great)
+  painLevel Int? // 0 .. 10
+  symptoms  Symptom[]
+  headache  Boolean @default(false)
+  bloating  Boolean @default(false)
+  acne      Boolean @default(false)
+  sleepHours Float?
+  waterMl   Int?
+  flow      FlowIntensity?
+
+  // Ciphertext when set (see src/lib/crypto.ts). Never queried by content.
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model FoodItem {
+  id   String @id @default(cuid())
+  name String
+
+  // Localised names, filled for common items; falls back to `name`.
+  nameHi String?
+  nameBn String?
+
+  foodGroup FoodGroup
+  region    Region    @default(ALL)
+  isVegan   Boolean   @default(false)
+
+  // Loose descriptors the scoring engine reads, e.g. "whole-grain", "iron-rich",
+  // "calcium-rich", "leafy-green", "fried", "sugary", "ultra-processed",
+  // "fermented", "hydrating", "magnesium-rich". Keeps scoring rule-based without
+  // hard-coding per-food branches.
+  tags String[]
+
+  // Per 100 g. Values are APPROXIMATE, adapted from IFCT 2017 (ICMR-NIN).
+  calories Float
+  protein  Float
+  carbs    Float
+  fat      Float
+  fibre    Float
+  iron     Float
+  calcium  Float
+
+  servingLabel String // "1 katori", "1 piece", "1 glass", "1 tbsp"
+  servingGrams Float
+
+  source String @default("IFCT 2017 (ICMR-NIN), approximate")
+
+  isCustom    Boolean @default(false)
+  createdById String?
+  createdBy   User?   @relation("UserCustomFoods", fields: [createdById], references: [id], onDelete: Cascade)
+
+  meals MealLog[]
+
+  @@unique([name, servingLabel])
+  @@index([foodGroup])
+  @@index([name])
+}
+
+model MealLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date       DateTime @db.Date
+  mealType   MealType
+  foodItemId String
+  foodItem   FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Restrict)
+  servings   Float    @default(1) // number of `servingLabel` units
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, date])
+}
+
+model DietScore {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date     DateTime @db.Date
+  total    Float
+  rolling7 Float?
+  breakdown Json
+  tips      Json
+  flags     Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique // sha256 of the cookie value
+  csrfHash   String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  userAgent  String?
+
+  @@index([userId])
+}
+
+model ConsentRecord {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String // "health_data_processing" | "analytics"
+  granted       Boolean
+  policyVersion String
+  at            DateTime @default(now())
+
+  @@index([userId])
+}
