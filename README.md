@@ -232,6 +232,4 @@ CycleSense is a wellness tool, not a medical device and not a contraceptive. It
 does not diagnose any condition, and nothing in it is medical or nutritional
 advice. If something feels wrong — very heavy or long bleeding, cycles under 21
 or over 35 days, severe pain, or 3+ missed months — please talk to a doctor.
-#   T h e - A r t e m i s 
- 
- 
+#
