@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * CycleSense design tokens.
+ *
+ * Warm, calming pastels (lavender / peach / sage) with WCAG-AA text contrast.
+ * Colours are routed through CSS variables so a single place controls the page
+ * background in both themes.
+ */
+:root {
+  --page-bg: 250 248 255;
+  --page-fg: 29 29 36;
+  --page-accent: 127 99 214;
+}
+
+.dark {
+  --page-bg: 24 22 33;
+  --page-fg: 240 238 248;
+  --page-accent: 189 169 247;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: rgb(var(--page-bg));
+    color: rgb(var(--page-fg));
+    @apply antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  /* Keyboard users must always be able to see where they are (WCAG 2.4.7). */
+  :focus-visible {
+    @apply outline-none ring-2 ring-lavender-500 ring-offset-2 ring-offset-transparent;
+  }
+
+  /* Respect the OS "reduce motion" preference (WCAG 2.3.3). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}
